@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Abonetik — Abonelik Takip</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Üst Başlık -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="logo.png" alt="Abonetik Logo" class="brand-logo-img" />
+        <div>
+          <h1>Abonetik</h1>
+          <span class="brand-sub">Yerel Veri • Hesap Gerektirmez</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-notify-now" class="btn btn-ghost" title="Yaklaşan ödemeleri kontrol et">
+          🔔 <span class="hide-sm">Bildirim Kontrol</span>
+        </button>
+        <button id="btn-theme" class="btn btn-ghost" title="Tema Değiştir">🌓</button>
+        <button id="btn-add-sub" class="btn btn-primary">+ Abonelik Ekle</button>
+      </div>
+    </header>
+
+    <!-- Gezinme Sekmeleri -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="dashboard">📊 Özet & Pasta</button>
+      <button class="tab-btn" data-tab="list">📋 Abonelikler</button>
+      <button class="tab-btn" data-tab="calendar">📅 Takvim</button>
+      <button class="tab-btn" data-tab="templates">🇹🇷 Hazır Şablonlar</button>
+      <button class="tab-btn" data-tab="transfer">📱 QR & Dosya Aktarımı</button>
+      <button class="tab-btn" data-tab="settings">⚙️ Ayarlar</button>
+    </nav>
+
+    <!-- Ana İçerik -->
+    <main class="content">
+      <!-- 1. ÖZET & PASTA TABLOSU -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Aylık Toplam</span>
+            <strong id="stat-monthly" class="stat-value">0,00 ₺</strong>
+            <span class="stat-hint">Kampanyalar dahil efektif</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Yıllık Tahmini</span>
+            <strong id="stat-yearly" class="stat-value">0,00 ₺</strong>
+            <span class="stat-hint">12 aylık projeksiyon</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Aktif Abonelik</span>
+            <strong id="stat-active" class="stat-value">0</strong>
+            <span id="stat-campaigns" class="stat-hint">0 aktif kampanya</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">7 Gün İçinde</span>
+            <strong id="stat-upcoming" class="stat-value">0</strong>
+            <span class="stat-hint">Yaklaşan ödeme</span>
+          </div>
+        </div>
+
+        <div id="budget-card" class="card budget-card hidden">
+          <div class="budget-top">
+            <span id="budget-title">Aylık Bütçe Durumu</span>
+            <strong id="budget-numbers">0 / 0 ₺ (%0)</strong>
+          </div>
+          <div class="budget-track">
+            <div id="budget-fill" class="budget-fill" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div class="dashboard-split">
+          <!-- Pasta Grafiği Kartı -->
+          <div class="card pie-card">
+            <div class="card-header">
+              <h2>Harcama Pasta Tablosu</h2>
+              <span class="badge">Aylık Dağılım</span>
+            </div>
+            <div id="pie-container" class="pie-wrapper">
+              <!-- SVG pasta grafiği JS ile çizilir -->
+            </div>
+          </div>
+
+          <!-- Yaklaşan Ödemeler Kartı -->
+          <div class="card upcoming-card">
+            <div class="card-header">
+              <h2>Yaklaşan Ödemeler</h2>
+              <span class="badge">Tarih Sıralı</span>
+            </div>
+            <div id="upcoming-list" class="upcoming-list">
+              <!-- JS ile doldurulur -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. ABONELİKLER LİSTESİ -->
+      <section id="tab-list" class="tab-panel">
+        <div class="list-toolbar">
+          <input id="search-input" type="search" placeholder="Abonelik veya ödeme yöntemi ara..." class="input search-box" />
+          <select id="filter-category" class="input select-sm">
+            <option value="all">Tüm Kategoriler</option>
+            <option value="entertainment">Eğlence & Medya</option>
+            <option value="productivity">Yazılım & Bulut</option>
+            <option value="gaming">Oyun</option>
+            <option value="telecom">İnternet & Hat</option>
+            <option value="shopping">Alışveriş & Kargo</option>
+            <option value="fitness">Spor & Sağlık</option>
+            <option value="education">Eğitim</option>
+            <option value="other">Diğer</option>
+          </select>
+        </div>
+        <div id="subscriptions-grid" class="subs-grid">
+          <!-- Abonelik kartları -->
+        </div>
+      </section>
+
+      <!-- 2.5 TAKVİM GÖRÜNÜMÜ -->
+      <section id="tab-calendar" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Aylık Ödeme Takvimi</h2>
+            <div class="cal-nav">
+              <button id="cal-prev" class="btn btn-ghost">◀</button>
+              <strong id="cal-month-label" style="min-width:140px;text-align:center;"></strong>
+              <button id="cal-next" class="btn btn-ghost">▶</button>
+            </div>
+          </div>
+          <div class="cal-weekdays">
+            <div>Pzt</div><div>Sal</div><div>Çar</div><div>Per</div><div>Cum</div><div>Cmt</div><div>Paz</div>
+          </div>
+          <div id="cal-grid" class="cal-grid"></div>
+        </div>
+      </section>
+
+      <!-- 3. TÜRKİYE HAZIR ŞABLONLAR -->
+      <section id="tab-templates" class="tab-panel">
+        <div class="section-intro">
+          <h2>Türkiye Servis Şablonları</h2>
+          <p>Tek tıkla popüler bir servisi seçin, başlangıç tarihini, ödeme yönteminizi ve varsa kampanyanızı ayarlayın.</p>
+        </div>
+        <div id="templates-grid" class="templates-grid">
+          <!-- Şablonlar -->
+        </div>
+      </section>
+
+      <!-- 4. QR & DOSYA AKTARIMI -->
+      <section id="tab-transfer" class="tab-panel">
+        <div class="transfer-grid">
+          <!-- QR Göster (PC -> Android veya Android -> PC) -->
+          <div class="card">
+            <div class="card-header">
+              <h2>QR Kod ile Gönder</h2>
+              <span class="badge">Cihazdan Cihaza</span>
+            </div>
+            <p class="muted">Diğer cihazdaki Abonetik uygulamasından bu QR kodu taratarak tüm aboneliklerinizi anında aktarın.</p>
+            <button id="btn-gen-qr" class="btn btn-primary full-w">QR Kod Oluştur</button>
+            <div id="qr-output" class="qr-output hidden">
+              <div id="qr-svg-box" class="qr-svg-box"></div>
+              <div class="qr-pager">
+                <button id="qr-prev" class="btn btn-ghost">◀ Önceki</button>
+                <span id="qr-page-label">1 / 1</span>
+                <button id="qr-next" class="btn btn-ghost">Sonraki ▶</button>
+              </div>
+              <button id="btn-copy-qr-text" class="btn btn-ghost full-w">QR Metnini Kopyala</button>
+            </div>
+          </div>
+
+          <!-- QR Oku (Al) -->
+          <div class="card">
+            <div class="card-header">
+              <h2>QR Kod ile Al</h2>
+              <span class="badge">Kamera veya Metin</span>
+            </div>
+            <p class="muted">Diğer cihazdaki QR kodu kamerayla tarayın veya kopyaladığınız QR metnini aşağıya yapıştırın.</p>
+            <div class="btn-row">
+              <button id="btn-start-cam" class="btn btn-primary">📷 Kamerayı Aç</button>
+              <button id="btn-stop-cam" class="btn btn-ghost hidden">Kamerayı Kapat</button>
+            </div>
+            <div id="cam-box" class="cam-box hidden">
+              <video id="qr-video" playsinline autoplay muted></video>
+              <p id="cam-status" class="muted small"></p>
+            </div>
+            <textarea id="qr-import-text" rows="3" class="input" placeholder="ABONE1:1/1:... formatındaki QR metnini buraya yapıştırabilirsiniz"></textarea>
+            <label class="checkbox-row">
+              <input type="checkbox" id="qr-replace-check" />
+              <span>Mevcut aboneliklerin üzerine yaz (işaretli değilse birleştirir)</span>
+            </label>
+            <button id="btn-import-qr" class="btn btn-success full-w">QR Verisini İçe Aktar</button>
+          </div>
+
+          <!-- Dosya Yedekleme -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Dosya ile Yedekle / Aktar</h2>
+              <span class="badge">JSON</span>
+            </div>
+            <p class="muted">Tüm verilerinizi cihazınıza JSON dosyası olarak kaydedin veya başka bir cihazdan aldığınız dosyayı yükleyin.</p>
+            <div class="btn-row">
+              <button id="btn-export-json" class="btn btn-primary">⬇️ JSON Kaydet</button>
+              <button id="btn-share-json" class="btn btn-ghost">📤 Paylaş</button>
+              <button id="btn-copy-json" class="btn btn-ghost">📋 Kopyala</button>
+              <label class="btn btn-ghost file-btn">
+                ⬆️ JSON Yükle
+                <input id="file-import-json" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+            <p id="export-path-info" class="muted small hidden" style="margin-top:8px;word-break:break-all;"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. AYARLAR -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="card settings-card">
+          <h2>Uygulama Ayarları</h2>
+          <form id="settings-form" class="form-stack">
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-notifications" />
+              <span>Yaklaşan ödemeler için bildirim gönder</span>
+            </label>
+            <label id="set-tray-row" class="checkbox-row">
+              <input type="checkbox" id="set-tray" />
+              <span>Masaüstünde pencere kapatıldığında sistem tepsisinde çalışmaya devam et</span>
+            </label>
+            <div class="form-group">
+              <label for="set-notify-days">Varsayılan Bildirim Süresi (Ödemeden Kaç Gün Önce)</label>
+              <input type="number" id="set-notify-days" min="0" max="30" class="input" />
+            </div>
+            <div class="form-group">
+              <label for="set-currency">Varsayılan Para Birimi (Pasta & Toplam)</label>
+              <select id="set-currency" class="input">
+                <option value="TRY">TRY (₺)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="set-budget">Aylık Bütçe Limiti (Opsiyonel)</label>
+              <input type="number" id="set-budget" step="1" min="0" placeholder="Örn: 1500 (Boş bırakılırsa kapalı)" class="input" />
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="set-rate-usd">1 USD Kaç ₺? (Kur)</label>
+                <input type="number" id="set-rate-usd" step="0.01" min="0.01" class="input" />
+              </div>
+              <div class="form-group">
+                <label for="set-rate-eur">1 EUR Kaç ₺? (Kur)</label>
+                <input type="number" id="set-rate-eur" step="0.01" min="0.01" class="input" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">Ayarları Kaydet</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ABONELİK EKLE / DÜZENLE MODALI -->
+  <div id="sub-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-title">Yeni Abonelik</h2>
+        <button id="btn-close-modal" class="btn btn-ghost">✕</button>
+      </div>
+      <form id="sub-form" class="form-stack">
+        <input type="hidden" id="f-id" />
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="f-name">Servis Adı</label>
+            <input type="text" id="f-name" required placeholder="Örn: Netflix, Spotify" class="input" />
+          </div>
+          <div class="form-group">
+            <label for="f-category">Kategori</label>
+            <select id="f-category" class="input">
+              <option value="entertainment">Eğlence & Medya</option>
+              <option value="productivity">Yazılım & Bulut</option>
+              <option value="gaming">Oyun</option>
+              <option value="telecom">İnternet & Hat</option>
+              <option value="shopping">Alışveriş & Kargo</option>
+              <option value="fitness">Spor & Sağlık</option>
+              <option value="education">Eğitim</option>
+              <option value="other">Diğer</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="f-price">Normal Fiyat</label>
+            <input type="number" id="f-price" step="0.01" min="0" required class="input" />
+          </div>
+          <div class="form-group">
+            <label for="f-currency">Para Birimi</label>
+            <select id="f-currency" class="input">
+              <option value="TRY">TRY (₺)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="f-cycle">Döngü</label>
+            <select id="f-cycle" class="input">
+              <option value="monthly">Aylık</option>
+              <option value="yearly">Yıllık</option>
+              <option value="quarterly">3 Aylık</option>
+              <option value="weekly">Haftalık</option>
+              <option value="custom">Özel Gün</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="custom-days-wrap" class="form-group hidden">
+          <label for="f-custom-days">Kaç Günde Bir Yenilenir?</label>
+          <input type="number" id="f-custom-days" min="1" max="365" value="30" class="input" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="f-start-date">Başlangıç / İlk Ödeme Tarihi</label>
+            <input type="date" id="f-start-date" required class="input" />
+          </div>
+          <div class="form-group">
+            <label for="f-notify-days">Bildirim (Gün Önce)</label>
+            <input type="number" id="f-notify-days" min="0" max="30" value="2" class="input" />
+          </div>
+          <div class="form-group">
+            <label for="f-color">Renk</label>
+            <input type="color" id="f-color" value="#6366f1" class="input color-input" />
+          </div>
+        </div>
+
+        <!-- Ödeme Yöntemi + Önizleme -->
+        <div class="payment-box">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="f-pay-type">Ödeme Yöntemi</label>
+              <select id="f-pay-type" class="input">
+                <option value="credit_card">Kredi Kartı</option>
+                <option value="debit_card">Banka Kartı</option>
+                <option value="papara">Papara</option>
+                <option value="paycell">Paycell</option>
+                <option value="nays">Nays</option>
+                <option value="tosla">Tosla</option>
+                <option value="apple_pay">Apple Pay / App Store</option>
+                <option value="google_play">Google Play</option>
+                <option value="bank_transfer">Havale / EFT</option>
+                <option value="online_other">Online Ödeme</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="f-pay-label">Kart / Hesap Etiketi</label>
+              <input type="text" id="f-pay-label" placeholder="Örn: Garanti Bonus / Papara Sanal" class="input" />
+            </div>
+            <div class="form-group">
+              <label for="f-pay-last4">Son 4 Hane (Opsiyonel)</label>
+              <input type="text" id="f-pay-last4" maxlength="4" placeholder="4512" class="input" />
+            </div>
+          </div>
+          <div id="pay-preview" class="pay-preview"></div>
+        </div>
+
+        <!-- Kampanya Ayarları -->
+        <div class="campaign-box">
+          <label class="checkbox-row">
+            <input type="checkbox" id="f-camp-enabled" />
+            <span>🎁 Kampanya / İndirimli Dönem Var (Örn: 3 aylık 20 TL)</span>
+          </label>
+          <div id="camp-fields" class="form-stack hidden">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="f-camp-price">Kampanya Fiyatı</label>
+                <input type="number" id="f-camp-price" step="0.01" min="0" value="20" class="input" />
+              </div>
+              <div class="form-group">
+                <label for="f-camp-cycles">Süre (Dönem / Ay)</label>
+                <input type="number" id="f-camp-cycles" min="1" max="60" value="3" class="input" />
+              </div>
+              <div class="form-group">
+                <label for="f-camp-start">Kampanya Başlangıcı</label>
+                <input type="date" id="f-camp-start" class="input" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="f-camp-note">Kampanya Notu</label>
+              <input type="text" id="f-camp-note" placeholder="Örn: İlk 3 ay 20 TL hoş geldin fırsatı" class="input" />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-modal" class="btn btn-ghost">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Bildirimi -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
