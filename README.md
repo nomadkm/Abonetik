@@ -1,13 +1,13 @@
 <div align="center">
-  <img src="ui/logo.png" alt="Abonetik Logo" width="110" height="110" />
+  <img src="src-tauri/icons/128x128.png" alt="Abonetik Logo" width="110" />
   <h1>Abonetik</h1>
   <p><strong>Rust & Tauri Tabanlı, Ultra Hafif, Çapraz Platform (Windows & Android) Dijital Abonelik Yönetim Uygulaması</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Rust-1.75+-orange?style=for-the-badge&logo=rust" alt="Rust" />
-    <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri" alt="Tauri" />
-    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blue?style=for-the-badge" alt="Platform" />
-    <img src="https://img.shields.io/badge/Frontend-Vanilla%20JS%20%2F%20CSS3-F7DF1E?style=for-the-badge&logo=javascript" alt="Frontend" />
+    <img src="https://img.shields.io/badge/Rust-1.80+-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
+    <img src="https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0078D6?style=for-the-badge" alt="Platform" />
+    <img src="https://img.shields.io/badge/Frontend-Vanilla%20JS-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="Frontend" />
   </p>
 </div>
 
