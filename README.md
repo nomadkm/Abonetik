@@ -168,4 +168,4 @@ Hata bildirimleri, yeni servis şablonu önerileri ve özellik talepleri için *
 
 ## 📄 Lisans
 
-Bu proje açık kaynaklı olarak geliştirilmektedir. Kullanım ve dağıtım koşulları için depo içerisindeki lisans bilgilerine başvurabilirsiniz.
+MIT License
