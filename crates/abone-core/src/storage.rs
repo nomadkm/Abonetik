@@ -26,10 +26,10 @@ pub fn load_app_data(path: &Path) -> Result<AppData, StorageError> {
 }
 
 pub fn save_app_data(path: &Path, data: &AppData) -> Result<(), StorageError> {
-    if let Some(parent) = path.parent() {
-        if !parent.exists() {
-            fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.exists()
+    {
+        fs::create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(data)?;
     fs::write(path, json)?;

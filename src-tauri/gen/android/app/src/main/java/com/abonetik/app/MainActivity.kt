@@ -142,6 +142,19 @@ class MainActivity : TauriActivity() {
 
       nm.notify((System.currentTimeMillis() and 0x7fffffff).toInt(), notif)
     }
+
+    @JvmStatic
+    fun installApkFromCache(context: Context, filename: String, unused: String) {
+      val file = File(context.cacheDir, filename)
+      if (!file.exists()) throw RuntimeException("APK dosyası bulunamadı.")
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+      val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      context.startActivity(intent)
+    }
   }
 }
 

@@ -69,7 +69,7 @@ pub fn convert_currency(amount: f64, from: &str, to: &str, rates: &ExchangeRates
 
 /// Verilen tarihe ay ekler; hedef ayda o gün yoksa ayın son gününe sabitler (örn. 31 Ocak + 1 ay -> 28 Şubat).
 pub fn add_months_clamped(date: NaiveDate, months: u32) -> NaiveDate {
-    let total_months = (date.year() as i32) * 12 + (date.month0() as i32) + (months as i32);
+    let total_months = date.year() * 12 + (date.month0() as i32) + (months as i32);
     let target_year = total_months.div_euclid(12);
     let target_month0 = total_months.rem_euclid(12) as u32;
     let target_month = target_month0 + 1;

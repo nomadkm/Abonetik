@@ -8,6 +8,16 @@ let camScanTimer = null;
 let scannedQrParts = new Set();
 let calYear = new Date().getFullYear();
 let calMonth = new Date().getMonth() + 1;
+let pendingUpdateUrl = null;
+
+const TAB_META = {
+  dashboard: ["Genel Bakış", "Aylık harcama dağılımı ve yaklaşan yenilemeler"],
+  list: ["Abonelikler", "Tüm aktif ve duraklatılmış servisleriniz"],
+  calendar: ["Ödeme Takvimi", "Ay günlerine göre planlanmış çekimler"],
+  templates: ["Türkiye Şablonları", "Popüler servisleri tek tıkla ekleyin"],
+  transfer: ["QR & Dosya Aktarımı", "Cihazlar arası hesapsız veri paylaşımı"],
+  settings: ["Ayarlar", "Bildirim, bütçe ve döviz kuru tercihleri"],
+};
 
 const CYCLE_LABELS = {
   weekly: "Haftalık",
@@ -15,6 +25,20 @@ const CYCLE_LABELS = {
   quarterly: "3 Aylık",
   yearly: "Yıllık",
 };
+
+function injectIcons() {
+  if (!window.AppIcons) return;
+  document.querySelectorAll("[data-icon]").forEach((el) => {
+    const name = el.getAttribute("data-icon");
+    if (AppIcons[name]) el.innerHTML = AppIcons[name]();
+  });
+  document.querySelectorAll("[data-icon-inline]").forEach((el) => {
+    const name = el.getAttribute("data-icon-inline");
+    if (AppIcons[name]) {
+      el.innerHTML = AppIcons[name]() + `<span>${el.textContent}</span>`;
+    }
+  });
+}
 
 function formatMoney(amount, currency = "TRY") {
   const symbols = { TRY: "₺", USD: "$", EUR: "€" };
@@ -56,6 +80,35 @@ async function refreshState() {
   appState = await invoke("get_state");
   applyTheme(appState.settings.theme || "dark");
   renderAll();
+
+  // Açılışta güvenli HTTPS üzerinden kurları ve GitHub güncellemelerini sessizce kontrol et
+  invoke("refresh_exchange_rates")
+    .then((nextState) => {
+      appState = nextState;
+      renderAll();
+    })
+    .catch(() => {});
+
+  checkUpdates(true);
+}
+
+async function checkUpdates(silent = false) {
+  if (!invoke) return;
+  try {
+    const info = await invoke("check_for_updates");
+    if (info.available && info.download_url) {
+      pendingUpdateUrl = info.download_url;
+      document.getElementById("update-version-text").textContent =
+        `Mevcut: v${info.current_version}  →  Yeni: v${info.latest_version}`;
+      document.getElementById("update-notes").textContent =
+        info.notes || "Yeni sürüm ve iyileştirmeler hazır.";
+      document.getElementById("update-modal").classList.remove("hidden");
+    } else if (!silent) {
+      showToast(`Uygulama güncel (v${info.current_version}).`);
+    }
+  } catch (err) {
+    if (!silent) showToast("Güncelleme kontrolü başarısız: " + err);
+  }
 }
 
 function applyTheme(theme) {
@@ -81,7 +134,6 @@ function renderDashboard() {
   document.getElementById("stat-campaigns").textContent = `${summary.active_campaigns_count} aktif kampanya`;
   document.getElementById("stat-upcoming").textContent = summary.upcoming_within_7_days;
 
-  // Bütçe çubuğu
   const budgetCard = document.getElementById("budget-card");
   if (summary.budget_limit && summary.budget_limit > 0) {
     budgetCard.classList.remove("hidden");
@@ -89,9 +141,10 @@ function renderDashboard() {
     const fill = document.getElementById("budget-fill");
     fill.style.width = `${Math.min(pct, 100)}%`;
     fill.classList.toggle("exceeded", !!summary.budget_exceeded);
-    document.getElementById("budget-title").textContent = summary.budget_exceeded
-      ? "⚠️ Aylık Bütçe Limiti Aşıldı!"
-      : "💰 Aylık Bütçe Durumu";
+    const titleEl = document.getElementById("budget-title");
+    titleEl.innerHTML = summary.budget_exceeded
+      ? `${AppIcons.alert()}<span>Aylık Bütçe Limiti Aşıldı</span>`
+      : `<span>Aylık Bütçe Durumu</span>`;
     document.getElementById("budget-numbers").textContent = `${formatMoney(summary.total_monthly, cur)} / ${formatMoney(summary.budget_limit, cur)} (%${pct})`;
   } else {
     budgetCard.classList.add("hidden");
@@ -102,7 +155,7 @@ function renderDashboard() {
   const upEl = document.getElementById("upcoming-list");
   const activeSubs = subscriptions.filter((x) => x.subscription.active).slice(0, 7);
   if (activeSubs.length === 0) {
-    upEl.innerHTML = `<p class="muted">Henüz aktif abonelik yok. "+ Abonelik Ekle" veya "Hazır Şablonlar" ile başlayın.</p>`;
+    upEl.innerHTML = `<p class="muted">Henüz aktif abonelik yok. "Yeni Abonelik" veya "Şablonlar" ile başlayın.</p>`;
     return;
   }
 
@@ -115,7 +168,7 @@ function renderDashboard() {
             <div class="muted small">${st.next_billing_date} • ${PaymentVisuals.labelTr(s.payment_method.method_type)}</div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
-            <strong>${formatMoney(st.effective_price, s.currency)}</strong>
+            <strong class="tabular">${formatMoney(st.effective_price, s.currency)}</strong>
             ${daysBadge(st.days_until)}
           </div>
         </div>
@@ -136,19 +189,19 @@ function renderPieChart(slices, totalMonthly, currency) {
   let offset = 0;
 
   const circles = slices
-    .map((sl) => {
+    .map((sl, idx) => {
       const len = (sl.percentage / 100) * circumference;
       const strokeDasharray = `${len} ${circumference - len}`;
       const el = `<circle
+        class="pie-slice"
+        data-idx="${idx}"
         cx="110" cy="110" r="${radius}"
         fill="transparent"
         stroke="${sl.color_hex}"
-        stroke-width="34"
+        stroke-width="33"
         stroke-dasharray="${strokeDasharray}"
         stroke-dashoffset="${-offset}"
-      >
-        <title>${escapeHtml(sl.name)}: ${formatMoney(sl.monthly_amount, currency)} (%${sl.percentage})</title>
-      </circle>`;
+      />`;
       offset += len;
       return el;
     })
@@ -156,14 +209,14 @@ function renderPieChart(slices, totalMonthly, currency) {
 
   const legend = slices
     .map(
-      (sl) => `
-      <div class="pie-legend-item">
+      (sl, idx) => `
+      <div class="pie-legend-item" data-idx="${idx}">
         <div>
           <span class="pie-dot" style="background:${sl.color_hex}"></span>
           <strong>${escapeHtml(sl.name)}</strong>
           ${sl.in_campaign ? `<span class="small" style="color:var(--success)"> (Kampanya)</span>` : ""}
         </div>
-        <div>
+        <div class="tabular">
           <strong>${formatMoney(sl.monthly_amount, currency)}</strong>
           <span class="muted small">(%${sl.percentage})</span>
         </div>
@@ -178,12 +231,50 @@ function renderPieChart(slices, totalMonthly, currency) {
         ${circles}
       </svg>
       <div class="pie-center-text">
-        <span>Aylık Toplam</span>
-        <strong>${formatMoney(totalMonthly, currency)}</strong>
+        <span id="pie-center-label">Aylık Toplam</span>
+        <strong id="pie-center-value">${formatMoney(totalMonthly, currency)}</strong>
+        <small id="pie-center-pct"></small>
       </div>
     </div>
     <div class="pie-legend">${legend}</div>
   `;
+
+  // İnteraktif dilim & legend vurgulama
+  const circleEls = container.querySelectorAll(".pie-slice");
+  const legendEls = container.querySelectorAll(".pie-legend-item");
+  const cLabel = document.getElementById("pie-center-label");
+  const cVal = document.getElementById("pie-center-value");
+  const cPct = document.getElementById("pie-center-pct");
+
+  const highlight = (activeIdx) => {
+    circleEls.forEach((c) => {
+      const i = Number(c.dataset.idx);
+      c.classList.toggle("highlighted", i === activeIdx);
+      c.classList.toggle("dimmed", activeIdx !== null && i !== activeIdx);
+    });
+    legendEls.forEach((l) => {
+      l.classList.toggle("active", Number(l.dataset.idx) === activeIdx);
+    });
+    if (activeIdx === null) {
+      cLabel.textContent = "Aylık Toplam";
+      cVal.textContent = formatMoney(totalMonthly, currency);
+      cPct.textContent = "";
+    } else {
+      const sl = slices[activeIdx];
+      cLabel.textContent = sl.name;
+      cVal.textContent = formatMoney(sl.monthly_amount, currency);
+      cPct.textContent = `%${sl.percentage}`;
+    }
+  };
+
+  circleEls.forEach((c) => {
+    c.addEventListener("mouseenter", () => highlight(Number(c.dataset.idx)));
+    c.addEventListener("mouseleave", () => highlight(null));
+  });
+  legendEls.forEach((l) => {
+    l.addEventListener("mouseenter", () => highlight(Number(l.dataset.idx)));
+    l.addEventListener("mouseleave", () => highlight(null));
+  });
 }
 
 function renderSubscriptions() {
@@ -210,7 +301,7 @@ function renderSubscriptions() {
     .map(({ subscription: s, status: st }) => {
       const visual = PaymentVisuals.getSvg(s.payment_method.method_type, s.payment_method.last_four);
       const campHtml = st.in_campaign
-        ? `<div class="campaign-pill">🎁 Kampanya: ${formatMoney(st.effective_price, s.currency)} • ${st.campaign_cycles_left} dönem kaldı (Normal: ${formatMoney(s.price, s.currency)})</div>`
+        ? `<div class="campaign-pill">${AppIcons.tag()}<span>Kampanya: ${formatMoney(st.effective_price, s.currency)} • ${st.campaign_cycles_left} dönem kaldı (Normal: ${formatMoney(s.price, s.currency)})</span></div>`
         : "";
 
       return `
@@ -239,9 +330,9 @@ function renderSubscriptions() {
           ${campHtml}
 
           <div class="sub-actions">
-            <button class="btn btn-ghost" onclick="toggleSub('${s.id}')">${s.active ? "Duraklat" : "Aktifleştir"}</button>
-            <button class="btn btn-ghost" onclick="editSub('${s.id}')">Düzenle</button>
-            <button class="btn btn-danger" onclick="deleteSub('${s.id}')">Sil</button>
+            <button class="btn btn-ghost" onclick="toggleSub('${s.id}')">${s.active ? AppIcons.pause() : AppIcons.play()}<span>${s.active ? "Duraklat" : "Aktifleştir"}</span></button>
+            <button class="btn btn-ghost" onclick="editSub('${s.id}')">${AppIcons.edit()}<span>Düzenle</span></button>
+            <button class="btn btn-danger" onclick="deleteSub('${s.id}')">${AppIcons.trash()}</button>
           </div>
         </article>
       `;
@@ -259,7 +350,6 @@ async function renderCalendar() {
 
   const events = await invoke("get_month_calendar", { year: calYear, month: calMonth });
   const firstDay = new Date(calYear, calMonth - 1, 1);
-  // Pazartesi=0 ... Pazar=6
   const startOffset = (firstDay.getDay() + 6) % 7;
   const daysInMonth = new Date(calYear, calMonth, 0).getDate();
   const today = new Date();
@@ -297,7 +387,7 @@ function renderTemplates() {
   grid.innerHTML = appState.templates
     .map((t) => {
       const campBadge = t.default_campaign
-        ? `<div class="small" style="color:var(--success)">🎁 ${t.default_campaign.duration_cycles} dönem ${formatMoney(t.default_campaign.promo_price, t.currency)}</div>`
+        ? `<div class="small" style="color:var(--success);display:flex;align-items:center;gap:4px;">${AppIcons.tag()}<span>${t.default_campaign.duration_cycles} dönem ${formatMoney(t.default_campaign.promo_price, t.currency)}</span></div>`
         : "";
       return `
         <div class="tpl-card" onclick="openModalFromTemplate('${t.id}')">
@@ -309,7 +399,7 @@ function renderTemplates() {
             <p class="muted small" style="margin-top:6px;">${escapeHtml(t.description_tr)}</p>
           </div>
           <div>
-            <strong>${formatMoney(t.suggested_price, t.currency)}</strong> <span class="muted small">/ ${cycleText(t.billing_cycle)}</span>
+            <strong class="tabular">${formatMoney(t.suggested_price, t.currency)}</strong> <span class="muted small">/ ${cycleText(t.billing_cycle)}</span>
             ${campBadge}
           </div>
         </div>
@@ -333,7 +423,6 @@ function renderSettings() {
   }
 }
 
-// Modal işlemleri
 function openModal(sub = null) {
   const todayStr = new Date().toISOString().slice(0, 10);
   document.getElementById("sub-modal").classList.remove("hidden");
@@ -348,7 +437,7 @@ function openModal(sub = null) {
     document.getElementById("f-cycle").value = "monthly";
     document.getElementById("f-start-date").value = todayStr;
     document.getElementById("f-notify-days").value = appState?.settings?.default_notify_days_before ?? 2;
-    document.getElementById("f-color").value = "#6366f1";
+    document.getElementById("f-color").value = "#2563eb";
     document.getElementById("f-pay-type").value = "credit_card";
     document.getElementById("f-pay-label").value = "";
     document.getElementById("f-pay-last4").value = "";
@@ -404,11 +493,7 @@ window.openModalFromTemplate = function (tplId) {
     start_date: todayStr,
     notify_days_before: appState.settings.default_notify_days_before,
     color_hex: tpl.color_hex,
-    payment_method: {
-      method_type: "credit_card",
-      label: "",
-      last_four: null,
-    },
+    payment_method: { method_type: "credit_card", label: "", last_four: null },
     campaign: tpl.default_campaign
       ? {
           enabled: true,
@@ -456,7 +541,7 @@ function updatePayPreview() {
   const last4 = document.getElementById("f-pay-last4").value.trim();
   document.getElementById("pay-preview").innerHTML = `
     ${PaymentVisuals.getSvg(type, last4)}
-    <div class="muted small">Seçilen ödeme yöntemi kart/sistem görseli abonelik kartında gösterilecektir.</div>
+    <div class="muted small">Seçilen ödeme yöntemi görseli abonelik kartında gösterilecektir.</div>
   `;
 }
 
@@ -476,7 +561,6 @@ function escapeHtml(str) {
     .replaceAll('"', "&quot;");
 }
 
-// QR Gösterim ve Kamera Tarama
 function renderQrChunk() {
   if (!qrChunks.length) return;
   const chunk = qrChunks[qrPageIndex];
@@ -490,16 +574,13 @@ async function startCameraScan() {
   const video = document.getElementById("qr-video");
 
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" },
-    });
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
     video.srcObject = camStream;
     camBox.classList.remove("hidden");
     document.getElementById("btn-stop-cam").classList.remove("hidden");
 
     if (!("BarcodeDetector" in window)) {
-      statusEl.textContent =
-        "Bu cihazın WebView tarayıcısında otomatik BarcodeDetector yok; QR metnini yapıştırarak da aktarabilirsiniz.";
+      statusEl.textContent = "Bu WebView'da otomatik QR tarama yok; QR metnini yapıştırarak aktarabilirsiniz.";
       return;
     }
 
@@ -516,7 +597,7 @@ async function startCameraScan() {
             scannedQrParts.add(code.rawValue);
             const parts = Array.from(scannedQrParts);
             document.getElementById("qr-import-text").value = parts.join("\n");
-            statusEl.textContent = `${parts.length} QR parçası okundu!`;
+            statusEl.textContent = `${parts.length} QR parçası okundu.`;
           }
         }
       } catch (_) {}
@@ -527,27 +608,30 @@ async function startCameraScan() {
 }
 
 function stopCameraScan() {
-  if (camScanTimer) {
-    clearInterval(camScanTimer);
-    camScanTimer = null;
-  }
-  if (camStream) {
-    camStream.getTracks().forEach((t) => t.stop());
-    camStream = null;
-  }
+  if (camScanTimer) { clearInterval(camScanTimer); camScanTimer = null; }
+  if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
   document.getElementById("cam-box").classList.add("hidden");
   document.getElementById("btn-stop-cam").classList.add("hidden");
 }
 
-// Event Listeners
+async function triggerNotifyCheck() {
+  const count = await invoke("check_and_notify");
+  showToast(count > 0 ? `${count} yaklaşan ödeme için bildirim gönderildi.` : "Yaklaşan ödeme bulunmuyor.");
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  // Sekme geçişleri
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
+  injectIcons();
+
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      const tab = btn.dataset.tab;
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
-      document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      document.getElementById(`tab-${tab}`).classList.add("active");
+      const meta = TAB_META[tab] || ["Abonetik", ""];
+      document.getElementById("page-title").textContent = meta[0];
+      document.getElementById("page-subtitle").textContent = meta[1];
     });
   });
 
@@ -564,8 +648,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("filter-category").addEventListener("change", renderSubscriptions);
 
   document.getElementById("btn-theme").addEventListener("click", async () => {
-    const nextTheme =
-      document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    const nextTheme = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     applyTheme(nextTheme);
     if (appState) {
       appState.settings.theme = nextTheme;
@@ -573,14 +656,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  document.getElementById("btn-notify-now").addEventListener("click", async () => {
-    const count = await invoke("check_and_notify");
-    showToast(
-      count > 0
-        ? `${count} yaklaşan ödeme için bildirim gönderildi.`
-        : "Yaklaşan ödeme bulunmuyor."
-    );
-  });
+  document.getElementById("btn-notify-now").addEventListener("click", triggerNotifyCheck);
+  document.getElementById("btn-notify-now-side").addEventListener("click", triggerNotifyCheck);
 
   document.getElementById("sub-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -593,7 +670,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const campEnabled = document.getElementById("f-camp-enabled").checked;
     const startDate = document.getElementById("f-start-date").value;
-
     const existing = appState?.subscriptions?.find((x) => x.subscription.id === id)?.subscription;
 
     const sub = {
@@ -632,19 +708,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("cal-prev").addEventListener("click", () => {
     calMonth--;
-    if (calMonth < 1) {
-      calMonth = 12;
-      calYear--;
-    }
+    if (calMonth < 1) { calMonth = 12; calYear--; }
     renderCalendar();
   });
 
   document.getElementById("cal-next").addEventListener("click", () => {
     calMonth++;
-    if (calMonth > 12) {
-      calMonth = 1;
-      calYear++;
-    }
+    if (calMonth > 12) { calMonth = 1; calYear++; }
     renderCalendar();
   });
 
@@ -669,7 +739,6 @@ document.addEventListener("DOMContentLoaded", () => {
     showToast("Ayarlar kaydedildi.");
   });
 
-  // QR ve Dosya Aktarımı
   document.getElementById("btn-gen-qr").addEventListener("click", async () => {
     qrChunks = await invoke("generate_qr");
     qrPageIndex = 0;
@@ -678,17 +747,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("qr-prev").addEventListener("click", () => {
-    if (qrPageIndex > 0) {
-      qrPageIndex--;
-      renderQrChunk();
-    }
+    if (qrPageIndex > 0) { qrPageIndex--; renderQrChunk(); }
   });
 
   document.getElementById("qr-next").addEventListener("click", () => {
-    if (qrPageIndex < qrChunks.length - 1) {
-      qrPageIndex++;
-      renderQrChunk();
-    }
+    if (qrPageIndex < qrChunks.length - 1) { qrPageIndex++; renderQrChunk(); }
   });
 
   document.getElementById("btn-copy-qr-text").addEventListener("click", async () => {
@@ -702,20 +765,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-import-qr").addEventListener("click", async () => {
     const raw = document.getElementById("qr-import-text").value.trim();
-    if (!raw) {
-      showToast("Lütfen QR metni girin veya kamerayla tarayın.");
-      return;
-    }
-    const qrTexts = raw
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    if (!raw) { showToast("Lütfen QR metni girin veya kamerayla tarayın."); return; }
+    const qrTexts = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     const replaceExisting = document.getElementById("qr-replace-check").checked;
     try {
       const [count, nextState] = await invoke("import_qr", { qrTexts, replaceExisting });
       appState = nextState;
       renderAll();
-      showToast(`${count} abonelik QR üzerinden aktarıldı!`);
+      showToast(`${count} abonelik QR üzerinden aktarıldı.`);
     } catch (err) {
       showToast("QR Hatası: " + err);
     }
@@ -727,7 +784,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const savedPath = await invoke("export_json_to_file");
       infoEl.textContent = `Kaydedildi: ${savedPath}`;
       infoEl.classList.remove("hidden");
-      showToast("JSON yedeği kaydedildi!");
+      showToast("JSON yedeği kaydedildi.");
     } catch (err) {
       infoEl.textContent = `Kayıt hatası: ${err}`;
       infoEl.classList.remove("hidden");
@@ -772,17 +829,50 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!file) return;
     const text = await file.text();
     try {
-      const [count, nextState] = await invoke("import_json", {
-        jsonContent: text,
-        replaceExisting: false,
-      });
+      const [count, nextState] = await invoke("import_json", { jsonContent: text, replaceExisting: false });
       appState = nextState;
       renderAll();
-      showToast(`${count} abonelik dosyadan içe aktarıldı!`);
+      showToast(`${count} abonelik dosyadan içe aktarıldı.`);
     } catch (err) {
       showToast("Dosya Hatası: " + err);
     }
     e.target.value = "";
+  });
+
+  document.getElementById("btn-fetch-rates").addEventListener("click", async () => {
+    try {
+      appState = await invoke("refresh_exchange_rates");
+      renderAll();
+      showToast(
+        `Kurlar güncellendi: 1 USD = ${appState.settings.exchange_rates.usd_to_try} ₺, 1 EUR = ${appState.settings.exchange_rates.eur_to_try} ₺`
+      );
+    } catch (err) {
+      showToast("Kur alınamadı: " + err);
+    }
+  });
+
+  document.getElementById("btn-check-update").addEventListener("click", () => checkUpdates(false));
+  document.getElementById("btn-close-update").addEventListener("click", () => {
+    document.getElementById("update-modal").classList.add("hidden");
+  });
+  document.getElementById("btn-later-update").addEventListener("click", () => {
+    document.getElementById("update-modal").classList.add("hidden");
+  });
+  document.getElementById("btn-install-update").addEventListener("click", async () => {
+    if (!pendingUpdateUrl) return;
+    const btn = document.getElementById("btn-install-update");
+    btn.disabled = true;
+    btn.textContent = "İndiriliyor...";
+    try {
+      const msg = await invoke("install_update", { url: pendingUpdateUrl });
+      showToast(msg);
+      document.getElementById("update-modal").classList.add("hidden");
+    } catch (err) {
+      showToast("Güncelleme hatası: " + err);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Güncellemeyi Yükle";
+    }
   });
 
   refreshState();

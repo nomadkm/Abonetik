@@ -2,6 +2,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+mod net;
+
 use abone_core::calculator::{
     build_dashboard_summary_with_settings, date_at_cycle, due_notifications, evaluate_subscription,
     DashboardSummary, SubscriptionStatus,
@@ -365,6 +367,67 @@ fn get_month_calendar(
 }
 
 #[tauri::command]
+async fn refresh_exchange_rates(state: State<'_, AppState>) -> Result<FullViewState, String> {
+    let rates = net::fetch_live_rates().await?;
+    let mut data = state.data.lock().map_err(|e| e.to_string())?;
+    data.settings.exchange_rates = rates;
+    save_app_data(&state.file_path, &data).map_err(|e| e.to_string())?;
+    Ok(build_view_state(&data))
+}
+
+#[tauri::command]
+async fn check_for_updates() -> Result<net::UpdateInfo, String> {
+    net::check_github_update().await
+}
+
+#[tauri::command]
+async fn install_update(url: String, app: AppHandle) -> Result<String, String> {
+    let bytes = net::download_trusted_asset(&url).await?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let tmp_exe = std::env::temp_dir().join("abonetik_update.exe");
+        std::fs::write(&tmp_exe, &bytes).map_err(|e| e.to_string())?;
+
+        let cur_str = current_exe.to_string_lossy().replace('\'', "''");
+        let tmp_str = tmp_exe.to_string_lossy().replace('\'', "''");
+        let script = format!(
+            "Start-Sleep -Milliseconds 1500; Move-Item -Path '{}' -Destination '{}' -Force; Start-Process -FilePath '{}'",
+            tmp_str, cur_str, cur_str
+        );
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+
+        app.exit(0);
+        return Ok("Güncelleme başlatıldı, uygulama yeniden açılıyor...".to_string());
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        let cache_dir = app.path().cache_dir().map_err(|e| e.to_string())?;
+        let apk_path = cache_dir.join("abonetik-update.apk");
+        std::fs::write(&apk_path, &bytes).map_err(|e| e.to_string())?;
+        call_android_main_activity_str(
+            "installApkFromCache",
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+            "abonetik-update.apk",
+            "",
+        )?;
+        return Ok("APK yükleyici açıldı.".to_string());
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    {
+        let _ = (bytes, app);
+        Err("Bu platformda otomatik yükleme desteklenmiyor.".to_string())
+    }
+}
+
+#[tauri::command]
 fn check_and_notify(app: AppHandle, state: State<'_, AppState>) -> Result<usize, String> {
     let (enabled, subs) = {
         let data = state.data.lock().map_err(|e| e.to_string())?;
@@ -621,6 +684,9 @@ pub fn run() {
             generate_qr,
             import_qr,
             get_month_calendar,
+            refresh_exchange_rates,
+            check_for_updates,
+            install_update,
             check_and_notify
         ])
         .run(tauri::generate_context!())
