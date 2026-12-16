@@ -403,7 +403,7 @@ async fn install_update(url: String, app: AppHandle) -> Result<String, String> {
             .map_err(|e| e.to_string())?;
 
         app.exit(0);
-        return Ok("Güncelleme başlatıldı, uygulama yeniden açılıyor...".to_string());
+        Ok("Güncelleme başlatıldı, uygulama yeniden açılıyor...".to_string())
     }
 
     #[cfg(target_os = "android")]
@@ -512,12 +512,11 @@ fn send_due_notifications(app: &AppHandle, subs: &[Subscription], force: bool) -
     let mut sent_count = 0usize;
 
     for (sub, st) in due {
-        if !force {
-            if let Ok(mut cache) = state.notified_today.lock() {
-                if !cache.insert((sub.id, today)) {
-                    continue;
-                }
-            }
+        if !force
+            && let Ok(mut cache) = state.notified_today.lock()
+            && !cache.insert((sub.id, today))
+        {
+            continue;
         }
         let when_str = match st.days_until {
             0 => "BUGÜN".to_string(),

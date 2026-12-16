@@ -1,6 +1,6 @@
 [package]
 name = "abone-core"
-version = "0.1.0"
+version = "1.1.0"
 edition = "2024"
 description = "Abonetik cekirdek kutuphanesi: abonelik modelleri, kampanya ve tarih hesaplama, QR ve dosya aktarimi"
 

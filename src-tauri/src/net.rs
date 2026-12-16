@@ -195,10 +195,10 @@ pub async fn download_trusted_asset(url: &str) -> Result<Vec<u8>, String> {
         return Err(format!("İndirme hatası: {}", resp.status()));
     }
 
-    if let Some(len) = resp.content_length() {
-        if len > 200 * 1024 * 1024 {
-            return Err("Dosya boyutu güvenlik sınırını aşıyor.".to_string());
-        }
+    if let Some(len) = resp.content_length()
+        && len > 200 * 1024 * 1024
+    {
+        return Err("Dosya boyutu güvenlik sınırını aşıyor.".to_string());
     }
 
     let bytes = resp
