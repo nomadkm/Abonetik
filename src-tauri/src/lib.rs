@@ -175,18 +175,23 @@ fn call_android_main_activity_str(
     let j_arg1 = env.new_string(arg1).map_err(|e| e.to_string())?;
     let j_arg2 = env.new_string(arg2).map_err(|e| e.to_string())?;
 
-    let res = env
-        .call_static_method(
-            activity_class,
-            method,
-            sig,
-            &[
-                JValue::Object(&context_obj),
-                JValue::Object(&j_arg1),
-                JValue::Object(&j_arg2),
-            ],
-        )
-        .map_err(|e| e.to_string())?;
+    let res = env.call_static_method(
+        activity_class,
+        method,
+        sig,
+        &[
+            JValue::Object(&context_obj),
+            JValue::Object(&j_arg1),
+            JValue::Object(&j_arg2),
+        ],
+    );
+
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+        return Err("Android yerel çağrısı başarısız oldu.".to_string());
+    }
+
+    let res = res.map_err(|e| e.to_string())?;
 
     if sig.ends_with("Ljava/lang/String;") {
         let obj = res.l().map_err(|e| e.to_string())?;
@@ -408,16 +413,37 @@ async fn install_update(url: String, app: AppHandle) -> Result<String, String> {
 
     #[cfg(target_os = "android")]
     {
-        let cache_dir = app.path().cache_dir().map_err(|e| e.to_string())?;
+        let _ = app;
+        let cache_dir_str = call_android_main_activity_str(
+            "getCacheDirPath",
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+            "",
+            "",
+        )?
+        .ok_or_else(|| "Android cache dizini alınamadı.".to_string())?;
+
+        let cache_dir = PathBuf::from(cache_dir_str);
+        if !cache_dir.exists() {
+            std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
+        }
         let apk_path = cache_dir.join("abonetik-update.apk");
         std::fs::write(&apk_path, &bytes).map_err(|e| e.to_string())?;
-        call_android_main_activity_str(
+
+        let result = call_android_main_activity_str(
             "installApkFromCache",
-            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
             "abonetik-update.apk",
             "",
-        )?;
-        return Ok("APK yükleyici açıldı.".to_string());
+        )?
+        .unwrap_or_else(|| "ERROR:Yanıt alınamadı".to_string());
+
+        return if result == "OK" {
+            Ok("APK yükleyici açıldı.".to_string())
+        } else if result == "PERMISSION_REQUIRED" {
+            Ok("Lütfen açılan ekranda 'Bu kaynaktan izin ver' seçeneğini açın, ardından tekrar Güncellemeyi Yükle'ye basın.".to_string())
+        } else {
+            Err(result.trim_start_matches("ERROR:").to_string())
+        };
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "android")))]

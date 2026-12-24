@@ -7,10 +7,12 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -144,16 +146,43 @@ class MainActivity : TauriActivity() {
     }
 
     @JvmStatic
-    fun installApkFromCache(context: Context, filename: String, unused: String) {
-      val file = File(context.cacheDir, filename)
-      if (!file.exists()) throw RuntimeException("APK dosyası bulunamadı.")
-      val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-      val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, "application/vnd.android.package-archive")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun getCacheDirPath(context: Context, unused1: String, unused2: String): String {
+      if (!context.cacheDir.exists()) {
+        context.cacheDir.mkdirs()
       }
-      context.startActivity(intent)
+      return context.cacheDir.absolutePath
+    }
+
+    @JvmStatic
+    fun installApkFromCache(context: Context, filename: String, unused: String): String {
+      return try {
+        val file = File(context.cacheDir, filename)
+        if (!file.exists() || file.length() == 0L) {
+          return "ERROR:APK dosyası bulunamadı."
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+          val permIntent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+          ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          context.startActivity(permIntent)
+          return "PERMISSION_REQUIRED"
+        }
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, "application/vnd.android.package-archive")
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        "OK"
+      } catch (e: Exception) {
+        "ERROR:${e.message ?: "Bilinmeyen yükleme hatası"}"
+      }
     }
   }
 }
