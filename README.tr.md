@@ -8,7 +8,7 @@
 
 [🇺🇸 English](README.md) | 🇹🇷 **Türkçe**
 
-[![Sürüm](https://img.shields.io/badge/sürüm-1.1.0-2563eb?style=for-the-badge)](https://github.com/nomadkm/Abonetik/releases/latest)
+[![Sürüm](https://img.shields.io/badge/sürüm-1.1.1-2563eb?style=for-the-badge)](https://github.com/nomadkm/Abonetik/releases/latest)
 [![Rust](https://img.shields.io/badge/Rust-2024_Edition-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24C8D8?style=for-the-badge&logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![Windows](https://img.shields.io/badge/Windows-x64-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/nomadkm/Abonetik/releases/latest)

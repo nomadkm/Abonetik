@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Abonetik",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "identifier": "com.abonetik.app",
   "build": {
     "frontendDist": "../ui"

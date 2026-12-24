@@ -8,6 +8,8 @@ let camScanTimer = null;
 let scannedQrParts = new Set();
 let calYear = new Date().getFullYear();
 let calMonth = new Date().getMonth() + 1;
+let calSelectedDay = new Date().getDate();
+let calEventsByDay = {};
 let pendingUpdateUrl = null;
 
 const TAB_META = {
@@ -340,46 +342,146 @@ function renderSubscriptions() {
     .join("");
 }
 
+function convertAmountForDisplay(amount, fromCurrency, toCurrency) {
+  if (!appState || !fromCurrency || fromCurrency === toCurrency) return amount;
+  const usd = appState.settings.exchange_rates?.usd_to_try || 35.0;
+  const eur = appState.settings.exchange_rates?.eur_to_try || 38.0;
+  const inTry =
+    fromCurrency === "USD" ? amount * usd : fromCurrency === "EUR" ? amount * eur : amount;
+  if (toCurrency === "USD") return usd > 0 ? inTry / usd : inTry;
+  if (toCurrency === "EUR") return eur > 0 ? inTry / eur : inTry;
+  return inTry;
+}
+
+function renderCalendarDayDetail(day) {
+  const monthsTr = [
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+  ];
+  const weekdaysTr = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+  const cur = appState?.settings?.default_currency || "TRY";
+  const dObj = new Date(calYear, calMonth - 1, day);
+  const dayEvents = calEventsByDay[day] || [];
+
+  document.getElementById("cal-detail-title").textContent = `${day} ${monthsTr[calMonth - 1]} ${calYear}`;
+  document.getElementById("cal-detail-sub").textContent = `${weekdaysTr[dObj.getDay()]} • ${dayEvents.length} ödeme`;
+
+  const daySum = dayEvents.reduce(
+    (acc, ev) => acc + convertAmountForDisplay(ev.amount, ev.currency, cur),
+    0
+  );
+  document.getElementById("cal-detail-total").textContent = formatMoney(daySum, cur);
+
+  const listEl = document.getElementById("cal-detail-list");
+  if (dayEvents.length === 0) {
+    listEl.innerHTML = `<div class="cal-empty-state">Bu gün için planlanmış bir ödeme yok.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = dayEvents
+    .map(
+      (ev) => `
+      <div class="cal-detail-item">
+        <span class="cal-detail-bar" style="background:${ev.color_hex}"></span>
+        <div class="cal-detail-info">
+          <strong>${escapeHtml(ev.name)}</strong>
+          <span class="muted small">${ev.in_campaign ? "Kampanyalı dönem" : "Standart yenileme"}</span>
+        </div>
+        <div class="cal-detail-price">
+          ${formatMoney(ev.amount, ev.currency)}
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+window.selectCalendarDay = function (day) {
+  calSelectedDay = day;
+  document.querySelectorAll("#cal-grid .cal-cell[data-day]").forEach((el) => {
+    el.classList.toggle("selected", Number(el.dataset.day) === day);
+  });
+  renderCalendarDayDetail(day);
+};
+
 async function renderCalendar() {
   if (!invoke) return;
   const monthsTr = [
     "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
     "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
   ];
+  const cur = appState?.settings?.default_currency || "TRY";
   document.getElementById("cal-month-label").textContent = `${monthsTr[calMonth - 1]} ${calYear}`;
 
   const events = await invoke("get_month_calendar", { year: calYear, month: calMonth });
   const firstDay = new Date(calYear, calMonth - 1, 1);
   const startOffset = (firstDay.getDay() + 6) % 7;
   const daysInMonth = new Date(calYear, calMonth, 0).getDate();
+  const prevMonthDays = new Date(calYear, calMonth - 1, 0).getDate();
   const today = new Date();
   const isCurrentMonth = today.getFullYear() === calYear && today.getMonth() + 1 === calMonth;
 
-  const byDay = {};
+  if (calSelectedDay > daysInMonth) calSelectedDay = daysInMonth;
+  if (calSelectedDay < 1) calSelectedDay = 1;
+
+  calEventsByDay = {};
+  let monthTotal = 0;
   for (const ev of events) {
-    if (!byDay[ev.day]) byDay[ev.day] = [];
-    byDay[ev.day].push(ev);
+    if (!calEventsByDay[ev.day]) calEventsByDay[ev.day] = [];
+    calEventsByDay[ev.day].push(ev);
+    monthTotal += convertAmountForDisplay(ev.amount, ev.currency, cur);
   }
 
+  document.getElementById("cal-sum-count").textContent = events.length;
+  document.getElementById("cal-sum-total").textContent = formatMoney(monthTotal, cur);
+
   let html = "";
-  for (let i = 0; i < startOffset; i++) {
-    html += `<div class="cal-cell empty"></div>`;
+  for (let i = startOffset - 1; i >= 0; i--) {
+    html += `<div class="cal-cell other-month"><span class="cal-day-num">${prevMonthDays - i}</span></div>`;
   }
+
   for (let d = 1; d <= daysInMonth; d++) {
     const isToday = isCurrentMonth && today.getDate() === d;
-    const dayEvents = byDay[d] || [];
-    const chips = dayEvents
+    const isSelected = d === calSelectedDay;
+    const dayEvents = calEventsByDay[d] || [];
+    const hasEvents = dayEvents.length > 0;
+
+    const visibleChips = dayEvents
+      .slice(0, 2)
       .map(
         (ev) =>
-          `<div class="cal-chip" style="background:${ev.color_hex}" title="${escapeHtml(ev.name)}: ${formatMoney(ev.amount, ev.currency)}">${escapeHtml(ev.name)} (${formatMoney(ev.amount, ev.currency)})</div>`
+          `<div class="cal-chip" style="background:${ev.color_hex}" title="${escapeHtml(ev.name)}: ${formatMoney(ev.amount, ev.currency)}">${escapeHtml(ev.name)}</div>`
       )
       .join("");
-    html += `<div class="cal-cell ${isToday ? "today" : ""}">
-      <span class="cal-day-num">${d}</span>
-      ${chips}
-    </div>`;
+    const moreChip =
+      dayEvents.length > 2 ? `<div class="cal-more">+${dayEvents.length - 2} daha</div>` : "";
+    const dots = dayEvents
+      .slice(0, 4)
+      .map((ev) => `<span class="cal-dot" style="background:${ev.color_hex}"></span>`)
+      .join("");
+
+    html += `<button type="button" class="cal-cell ${isToday ? "today" : ""} ${hasEvents ? "has-events" : ""} ${isSelected ? "selected" : ""}" data-day="${d}" onclick="selectCalendarDay(${d})">
+      <div class="cal-cell-top">
+        <span class="cal-day-num">${d}</span>
+      </div>
+      <div class="cal-chips">${visibleChips}${moreChip}</div>
+      <div class="cal-dots">${dots}</div>
+    </button>`;
   }
-  document.getElementById("cal-grid").innerHTML = html;
+
+  const totalCells = startOffset + daysInMonth;
+  const trailing = (7 - (totalCells % 7)) % 7;
+  for (let i = 1; i <= trailing; i++) {
+    html += `<div class="cal-cell other-month"><span class="cal-day-num">${i}</span></div>`;
+  }
+
+  const gridEl = document.getElementById("cal-grid");
+  gridEl.classList.remove("animating");
+  void gridEl.offsetWidth;
+  gridEl.innerHTML = html;
+  gridEl.classList.add("animating");
+
+  renderCalendarDayDetail(calSelectedDay);
 }
 
 function renderTemplates() {
@@ -709,13 +811,32 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("cal-prev").addEventListener("click", () => {
     calMonth--;
     if (calMonth < 1) { calMonth = 12; calYear--; }
+    calSelectedDay = 1;
     renderCalendar();
   });
 
   document.getElementById("cal-next").addEventListener("click", () => {
     calMonth++;
     if (calMonth > 12) { calMonth = 1; calYear++; }
+    calSelectedDay = 1;
     renderCalendar();
+  });
+
+  document.getElementById("cal-today").addEventListener("click", () => {
+    const now = new Date();
+    calYear = now.getFullYear();
+    calMonth = now.getMonth() + 1;
+    calSelectedDay = now.getDate();
+    renderCalendar();
+  });
+
+  document.getElementById("cal-add-for-day").addEventListener("click", () => {
+    const mm = String(calMonth).padStart(2, "0");
+    const dd = String(calSelectedDay).padStart(2, "0");
+    const dateStr = `${calYear}-${mm}-${dd}`;
+    openModal(null);
+    document.getElementById("f-start-date").value = dateStr;
+    document.getElementById("f-camp-start").value = dateStr;
   });
 
   document.getElementById("settings-form").addEventListener("submit", async (e) => {
